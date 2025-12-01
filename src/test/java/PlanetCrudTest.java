@@ -71,12 +71,12 @@ public class PlanetCrudTest {
                 .then()
                 .statusCode(204);
 
-        // 4. VERIFY – planet Name nevajadzētu būt GET /planets list
+        // 4. VERIFY – planet ID nevajadzētu būt GET /planets list
         given()
                 .when()
                 .get("/planets")
                 .then()
                 .statusCode(200)
-                .body("data.name", not(hasItem(planetName)));
+                .body("data.id", not(hasItem(planetId)));
     }
 }
