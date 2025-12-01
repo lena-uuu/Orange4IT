@@ -1,72 +1,82 @@
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
-import io.restassured.path.json.JsonPath;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import static io.restassured.RestAssured.*;
+
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 
 public class PlanetCrudTest {
 
+    private static String token;
+
     @BeforeAll
-    public static void setup() {
+    static void setup() {
+        // 0. Uzstādām bāzes URL
         RestAssured.baseURI = "https://galaxy.scalar.com";
-    }
 
-    public static final String PLANET_NAME = "Mars";
-    public static final String DESCRIPTION ="The red planet";
+        // 1. Saņemam JWT tokenu: POST /auth/token
+        String addPlanetJson = "{ \"email\": \"marc@scalar.com\", \"password\": \"i-love-scalar\" }";
 
-
-    @Test
-    public void planetCrudFlow_shouldCreateReadDeleteAndVerify() {
-
-        // 1. CREATE – pievienot planētu
-        JsonPath createResponse =
+        token =
                 given()
                         .contentType(ContentType.JSON)
-                        .body("{\n" +
-                              "  \"name\": \"" + PLANET_NAME + "\",\n" +
-                              "  \"description\": \"" + DESCRIPTION + "\"\n" +
-                              "}")
+                        .body(addPlanetJson)
+                        .when()
+                        .post("/auth/token")
+                        .then()
+                        .statusCode(201)
+                        .body("token", notNullValue())
+                        .extract()
+                        .path("token");
+    }
+
+    @Test
+    void planetCrudFlow_createReadDeleteAndVerify() {
+
+        // 1. CREATE – pievienot planētu -----
+        String planetName = "Mars";
+
+        String addPlanetJson = "{ \"name\": \"" + planetName + "\" }";
+
+        int planetId =
+                given()
+                        .contentType(ContentType.JSON)
+                        .header("Authorization", "Bearer " + token)
+                        .body(addPlanetJson)
                         .when()
                         .post("/planets")
                         .then()
                         .statusCode(201)
                         .body("id", notNullValue())
-                        .body("name", equalTo(PLANET_NAME))
-                        .body("description", equalTo(DESCRIPTION))
+                        .body("name", equalTo(planetName))
                         .extract()
-                        .jsonPath();
+                        .path("id");
 
-        int planetId = createResponse.getInt("id");
-
-        // 2. READ – izgūt planētu pēc ID
+        //2. READ – izgūt planētu pēc ID -----
         given()
                 .when()
-                .get("/planets/{id}", planetId)
+                .get("/planets/{planetId}", planetId)
                 .then()
                 .statusCode(200)
                 .body("id", equalTo(planetId))
-                .body("name", equalTo(PLANET_NAME));
+                .body("name", equalTo(planetName));
 
-
-        // 3. DELETE – izdzēst planētu
+        // 3. DELETE – izdzēst planētu -----
         given()
+                .header("Authorization", "Bearer " + token)
                 .when()
-                .delete("/planets/{id}", planetId)
+                .delete("/planets/{planetId}", planetId)
                 .then()
                 .statusCode(204);
 
-        // 4. VERIFY – pārliecināties, ka planēta nav sarakstā. Pieņemts, ka atbilde ir masīvs ar planētu objektiem, kam ir lauks "id"
+        // 4. VERIFY – planet Name nevajadzētu būt GET /planets list
         given()
                 .when()
                 .get("/planets")
                 .then()
                 .statusCode(200)
-                .body("id", not(hasItem(planetId)));
-
-
+                .body("data.name", not(hasItem(planetName)));
     }
-
 }
